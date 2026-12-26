@@ -1,0 +1,4 @@
+interface:
+  display_name: "Unslop UI"
+  short_description: "Remove visual noise and friction from product interfaces"
+  default_prompt: "Use $unslop-ui to simplify this screen while keeping its useful information, interactions, and visual identity."

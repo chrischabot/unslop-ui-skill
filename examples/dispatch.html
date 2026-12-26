@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dispatch queue · Unslop UI</title>
+<style>
+  :root {
+    font: 16px/1.42 system-ui, sans-serif;
+    color: #25251f;
+    background: #edede7;
+    --brand: #a0351d;
+    --muted: #62635a;
+    --line: #e1e1d9;
+  }
+  * { box-sizing: border-box }
+  body, h1, h2, h3, p { margin: 0 }
+  button, select, input { font: inherit; color: inherit; cursor: pointer }
+  button, select { border-radius: 7px; border: 1px solid #c9cac0; background: #fff; padding: 8px 13px }
+  button:hover, select:hover { background: #f3f3ed }
+  button:disabled { opacity: .56; cursor: default }
+  :focus-visible { outline: 3px solid #265ab3; outline-offset: 2px; z-index: 1 }
+  h1, footer { max-width: 1080px; margin: auto; padding: 22px 28px; font-size: 15px; color: var(--muted); font-weight: 450 }
+  main {
+    max-width: 1080px;
+    margin: auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    padding: 24px 28px 30px;
+  }
+  h2 { font-size: 15px; color: #55564f; margin: 0 0 10px 1px }
+  .sheet { padding: 22px 24px; background: #fffefa; border: 1px solid #d9d9cf; border-radius: 14px; box-shadow: 0 2px 3px #39382d08 }
+  .brand { display: flex; align-items: center; gap: 10px; font: bold 22px Georgia, serif; letter-spacing: -.8px; color: var(--brand) }
+  .mark { width: 24px; height: 20px; display: flex; align-items: end; gap: 2px; transform: skew(-13deg) }
+  .mark i { width: 6px; height: 100%; border-radius: 1px; background: currentColor }
+  .mark i:first-child { height: 60% }
+  .mark i:last-child { height: 80% }
+  .toolbar, .batch { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap }
+  .toolbar { margin: 22px 0 12px }
+  h3 { font: 600 28px/1.2 Georgia, serif; letter-spacing: -.8px }
+  select { padding: 6px 9px; font-size: 15px }
+  .help, .warning, .hidden, .status, .count { font-size: 14px; color: var(--muted) }
+  .help { margin: 0 0 14px }
+  .runs { list-style: none; margin: 0; padding: 0; border-block: 1px solid var(--line) }
+  .run { display: flex; align-items: stretch }
+  .run[hidden] { display: none }
+  .after .run:not([hidden]) ~ .run { border-top: 1px solid var(--line) }
+  .check { display: grid; place-items: center; width: 42px; flex: none; cursor: pointer }
+  .check:has(:disabled) { cursor: default }
+  input { height: 18px; width: 18px; margin: 0; accent-color: var(--brand) }
+  input:disabled { cursor: default }
+  .details { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; text-align: left; padding: 12px 7px 12px 3px }
+  .name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 630 }
+  .count { display: block; font-weight: 400; font-variant-numeric: tabular-nums }
+  .hold, .before .status { font-size: 13px; font-weight: 600; border-radius: 20px; padding: 3px 9px }
+  .before .ready { color: #165d3e; background: #dff2e5 }
+  .hold { color: #873010; background: #fde2d2 }
+  .before .runs { border: none }
+  .before .run {
+    border: 1px solid var(--line);
+    border-left: 5px solid var(--stripe);
+    background: white;
+    border-radius: 8px;
+    padding-right: 10px;
+  }
+  .before .run:not([hidden]) ~ .run { margin-top: 7px }
+  .view { font-size: 14px; align-self: center; margin-left: 6px; padding: 6px 10px }
+  button.details { border: 0; background: transparent; padding-right: 10px }
+  button.details:hover { background: #f4f3ec }
+  button.details::after { content: ""; width: 7px; height: 7px; border: solid #76766c; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); flex: none }
+  .batch { margin-top: 17px; font-size: 15px; font-weight: 600 }
+  .print { background: var(--brand); color: white; border-color: var(--brand); padding: 10px 16px }
+  .print:enabled:hover { background: #802611 }
+  .warning, .hidden:not(:empty) { margin-top: 8px; text-wrap: pretty }
+  .hidden { color: #80351f; font-weight: 550 }
+  dialog { width: min(390px, 91vw); padding: 23px; background: #fffefa; color: inherit; border: 0; border-radius: 14px }
+  dialog::backdrop { background: #1f201b70 }
+  dialog p { margin: 12px 0 24px; white-space: pre-line; overflow-wrap: anywhere }
+  dialog button { display: block; margin-left: auto }
+  @media (max-width: 940px) {
+    main { grid-template-columns: 1fr }
+    main, h1, footer { max-width: 570px; padding: 16px }
+  }
+  @media (max-width: 500px) {
+    main { padding: 10px }
+    .sheet { padding: 18px 13px }
+    h3 { font-size: 24px }
+    .details { padding-left: 0; gap: 8px }
+    .check { width: 36px }
+    .before .run { padding-right: 7px }
+    .view { margin-left: 0; padding: 6px }
+    .before .status, .hold { padding: 3px 7px }
+  }
+  @media (max-width: 400px) {
+    .before .details { flex-direction: column; align-items: flex-start; gap: 4px }
+    .before .name { flex: auto }
+  }
+</style>
+<h1>Unslop UI · Two views of the same dispatch queue</h1>
+<main>
+  <section class="before" aria-labelledby="before"><h2 id="before">Before</h2></section>
+  <section class="after" aria-labelledby="after"><h2 id="after">After</h2></section>
+</main>
+<footer>Try changing the filter to "On hold". Both views share the filter and selection. This example simulates printing and never sends email.</footer>
+<dialog aria-labelledby="title" aria-describedby="body">
+  <h3 id="title"></h3>
+  <p id="body"></p>
+  <form method="dialog"><button autofocus>Close</button></form>
+</dialog>
+<script>
+  const runs = [
+    { name: 'Grove Press', labels: 96, address: '32 King Street, Oxford', stripe: '#7867ce' },
+    { name: 'Marsh Studio', labels: 40, address: '6 Rose Lane, Chester', stripe: '#dca128' },
+    { name: 'Firth & Co', labels: 16, hold: 'Missing postcode', stripe: '#209a85' },
+    { name: 'Fox Books', labels: 75, address: '21 Union Street, Leeds', stripe: '#cc6181' },
+    { name: 'Mill Road', labels: 51, address: '17 Acre Lane, London', stripe: '#4285d4' }
+  ]
+  const selected = new Set(runs.slice(0, 2))
+  const views = [...document.querySelectorAll('section')]
+  const dialog = document.querySelector('dialog')
+  let filter = 'All runs'
+
+  function show(button, title, body) {
+    button.focus({ preventScroll: true })
+    document.querySelector('#title').textContent = title
+    document.querySelector('#body').textContent = body
+    dialog.showModal()
+  }
+
+  function state(run) {
+    return run.hold ? 'On hold' : 'Ready'
+  }
+
+  function visible(run) {
+    return filter === 'All runs' || filter === state(run)
+  }
+
+  function total(batch) {
+    return batch.reduce((sum, run) => sum + run.labels, 0)
+  }
+
+  function refresh() {
+    const batch = runs.filter(run => selected.has(run))
+    const hidden = batch.filter(run => !visible(run))
+    for (const view of views) {
+      const after = view.classList.contains('after')
+      view.querySelector('select').value = filter
+      view.querySelectorAll('.run').forEach((row, index) => {
+        row.hidden = !visible(runs[index])
+        row.querySelector('input').checked = selected.has(runs[index])
+      })
+      view.querySelector('.summary').textContent = batch.length + ' selected' +
+        (after && batch.length ? ' · ' + total(batch) + ' labels' : '')
+      view.querySelector('.hidden').textContent = after && hidden.length
+        ? 'The batch still includes ' + names.format(hidden.map(run => run.name)) + '.'
+        : ''
+      view.querySelector('.print').disabled = batch.length === 0
+    }
+  }
+
+  const names = new Intl.ListFormat('en')
+  for (const view of views) {
+    const after = view.classList.contains('after')
+    const sheet = document.createElement('div')
+    sheet.className = 'sheet'
+    sheet.innerHTML = `
+      <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Bindery</div>
+      <div class="toolbar">
+        <h3>Dispatch queue</h3>
+        <select aria-label="Filter runs"><option>All runs</option><option>Ready</option><option>On hold</option></select>
+      </div>
+      ${after ? '' : '<p class="help">Use the dropdown to choose which runs to show.</p>'}
+      <ul class="runs"></ul>
+      <div class="batch">
+        <output class="summary"></output>
+        <button class="print" aria-describedby="${view.className}-note">${after ? 'Print labels' : "Let's go!"}</button>
+      </div>
+      <div id="${view.className}-note">
+        <p class="hidden" role="status"></p>
+        <p class="warning">${after ? '' : 'Use the checkboxes to select runs. '}Printing marks the selected runs as dispatched and emails customers.</p>
+      </div>`
+    view.append(sheet)
+    sheet.querySelector('select').onchange = event => {
+      filter = event.target.value
+      refresh()
+    }
+    sheet.querySelector('.print').onclick = event => {
+      const batch = runs.filter(run => selected.has(run))
+      show(event.currentTarget, total(batch) + ' labels', batch.map(run => run.name + ' · ' + run.labels).join('\n') +
+        '\n\nSimulation only. No labels were printed or emails sent.')
+    }
+    for (const run of runs) {
+      const row = document.createElement('li')
+      row.className = 'run'
+      if (!after) row.style.setProperty('--stripe', run.stripe)
+      const detail = `<span class="name">${run.name}<span class="count">${run.labels} labels</span></span>
+        <span class="status ${run.hold ? 'hold' : 'ready'}">${state(run)}</span>`
+      row.innerHTML = `<label class="check"><input type="checkbox" aria-label="Select ${run.name}" ${run.hold ? 'disabled' : ''}></label>` +
+        (after
+          ? `<button class="details" aria-haspopup="dialog">${detail}</button>`
+          : `<div class="details">${detail}</div><button class="view" aria-label="View ${run.name}" aria-haspopup="dialog">View</button>`)
+      row.querySelector('input').onchange = event => {
+        if (event.target.checked) selected.add(run)
+        else selected.delete(run)
+        refresh()
+      }
+      row.querySelector('button').onclick = event => show(event.currentTarget, run.name,
+        run.labels + ' labels · ' + state(run) + '\n' + (run.hold || run.address))
+      sheet.querySelector('ul').append(row)
+    }
+  }
+  refresh()
+</script>
+</html>
